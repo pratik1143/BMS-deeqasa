@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.turbo/
+dist/
+build/
+*.log
+.env
+.env.local
+.env.*.local
+prisma/generated/
+packages/database/node_modules/

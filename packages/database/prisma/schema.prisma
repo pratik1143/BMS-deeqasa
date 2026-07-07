@@ -1,0 +1,575 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------
+// CORE SYSTEM
+// ---------------------------------------------------------
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  status       String    @default("ACTIVE") // ACTIVE, INACTIVE, SUSPENDED
+  roleId       String
+  role         Role      @relation(fields: [roleId], references: [id])
+  sessions     Session[]
+  auditLogs    AuditLog[]
+  uploadedDocuments AssetDocument[]
+  assetHistory AssetHistory[]
+  assignedWorkOrders WorkOrder[]
+  workOrderComments  WorkOrderComment[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  permissions Json
+  isSystem    Boolean  @default(false)
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  refreshToken String   @unique
+  deviceData   Json?
+  ipAddress    String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+}
+
+// ---------------------------------------------------------
+// ENTERPRISE HIERARCHY ENGINE (PHASE 2)
+// Organization -> Portfolio -> Campus -> Building -> Tower -> Block -> Floor -> Unit -> Common Area
+// ---------------------------------------------------------
+
+model Organization {
+  id         String      @id @default(uuid())
+  name       String
+  domain     String?
+  logoUrl    String?
+  settings   Json?
+  portfolios Portfolio[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  deletedAt  DateTime?
+}
+
+model Portfolio {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  code           String?
+  description    String?
+  campuses       Campus[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+}
+
+model Campus {
+  id          String     @id @default(uuid())
+  portfolioId String
+  portfolio   Portfolio  @relation(fields: [portfolioId], references: [id])
+  name        String
+  code        String?
+  address     String?
+  coordinates Json?      // { lat, lng }
+  buildings   Building[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  deletedAt   DateTime?
+}
+
+enum BuildingType {
+  RESIDENTIAL
+  COMMERCIAL
+  HOSPITAL
+  HOTEL
+  MALL
+  INDUSTRIAL
+  CAMPUS
+  MIXED_USE
+}
+
+enum BuildingStatus {
+  OPERATIONAL
+  UNDER_CONSTRUCTION
+  MAINTENANCE
+  ARCHIVED
+}
+
+model Building {
+  id          String         @id @default(uuid())
+  campusId    String
+  campus      Campus         @relation(fields: [campusId], references: [id])
+  name        String
+  code        String?
+  description String?
+  type        BuildingType   @default(COMMERCIAL)
+  timezone    String         @default("UTC")
+  address     String?
+  country     String?
+  state       String?
+  city        String?
+  coordinates Json?
+  managerId   String?        // Refers to User ID
+  builtYear   Int?
+  status      BuildingStatus @default(OPERATIONAL)
+  imageUrl    String?
+  blueprintUrl String?
+  towers      Tower[]
+  assets      Asset[]
+  workOrders  WorkOrder[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  deletedAt   DateTime?
+}
+
+model Tower {
+  id         String    @id @default(uuid())
+  buildingId String
+  building   Building  @relation(fields: [buildingId], references: [id])
+  name       String
+  code       String?
+  blocks     Block[]
+  assets     Asset[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+}
+
+model Block {
+  id        String    @id @default(uuid())
+  towerId   String
+  tower     Tower     @relation(fields: [towerId], references: [id])
+  name      String
+  code      String?
+  floors    Floor[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
+
+enum FloorUsage {
+  BASEMENT
+  GROUND
+  MEZZANINE
+  REGULAR
+  TERRACE
+  ROOF
+  MECHANICAL
+  SERVICE
+}
+
+model Floor {
+  id           String       @id @default(uuid())
+  blockId      String
+  block        Block        @relation(fields: [blockId], references: [id])
+  name         String
+  code         String?
+  levelNumber  Int
+  areaSqft     Float?
+  heightMeters Float?
+  usage        FloorUsage   @default(REGULAR)
+  status       String       @default("ACTIVE")
+  units        Unit[]
+  commonAreas  CommonArea[]
+  assets       Asset[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  deletedAt    DateTime?
+}
+
+model Unit {
+  id        String    @id @default(uuid())
+  floorId   String
+  floor     Floor     @relation(fields: [floorId], references: [id])
+  name      String
+  code      String?
+  areaSqft  Float?
+  status    String    @default("VACANT")
+  assets    Asset[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
+
+enum CommonAreaType {
+  LOBBY
+  RECEPTION
+  PARKING
+  CLUB_HOUSE
+  SWIMMING_POOL
+  GYM
+  GARDEN
+  STP
+  WTP
+  DG_ROOM
+  ELECTRICAL_ROOM
+  SECURITY_ROOM
+  FIRE_CONTROL_ROOM
+  LIFT_LOBBY
+  ROOF
+  TERRACE
+  SERVER_ROOM
+  UTILITY_ROOM
+}
+
+model CommonArea {
+  id        String         @id @default(uuid())
+  floorId   String
+  floor     Floor          @relation(fields: [floorId], references: [id])
+  name      String
+  code      String?
+  type      CommonAreaType
+  areaSqft  Float?
+  assets    Asset[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  deletedAt DateTime?
+}
+
+// ---------------------------------------------------------
+// TELEMETRY & LOGGING
+// ---------------------------------------------------------
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  action        String
+  entity        String
+  entityId      String
+  previousState Json?
+  newState      Json?
+  createdAt     DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  category  String
+  priority  String   @default("NORMAL")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------
+// ENTERPRISE ASSET MANAGEMENT (EAMS) - PHASE 3
+// ---------------------------------------------------------
+
+enum AssetHealth {
+  EXCELLENT
+  GOOD
+  AVERAGE
+  WARNING
+  CRITICAL
+  END_OF_LIFE
+}
+
+enum AssetStatus {
+  RUNNING
+  IDLE
+  MAINTENANCE
+  OFFLINE
+  RETIRED
+  DISPOSED
+  RESERVED
+}
+
+model Vendor {
+  id          String   @id @default(uuid())
+  name        String
+  code        String?
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  type        String   @default("SUPPLIER") // SUPPLIER, MANUFACTURER, AMC_PROVIDER
+  assets      Asset[]
+  contracts   Contract[]
+  workOrders  WorkOrder[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model AssetCategory {
+  id          String   @id @default(uuid())
+  name        String
+  code        String?
+  description String?
+  parentId    String?
+  parent      AssetCategory? @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    AssetCategory[] @relation("CategoryHierarchy")
+  assets      Asset[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model Asset {
+  id             String      @id @default(uuid())
+  name           String
+  description    String?
+  qrCode         String?     @unique
+  barcode        String?
+  serialNumber   String?
+  model          String?
+  manufacturer   String?
+  
+  // Relations
+  categoryId     String?
+  category       AssetCategory? @relation(fields: [categoryId], references: [id])
+  vendorId       String?
+  vendor         Vendor?        @relation(fields: [vendorId], references: [id])
+
+  // Lifecycle & Health
+  health         AssetHealth   @default(GOOD)
+  status         AssetStatus   @default(RUNNING)
+  priority       String        @default("NORMAL")
+  criticality    String        @default("MEDIUM")
+  
+  // Dates & Finance
+  purchaseDate   DateTime?
+  installDate    DateTime?
+  warrantyEnd    DateTime?
+  amcEnd         DateTime?
+  expectedLife   Int?          // In months
+  purchaseCost   Float?
+  replacementCost Float?
+
+  // Hierarchy Location Mapping (Nullable because an asset could be anywhere)
+  buildingId     String?
+  building       Building?     @relation(fields: [buildingId], references: [id])
+  towerId        String?
+  tower          Tower?        @relation(fields: [towerId], references: [id])
+  floorId        String?
+  floor          Floor?        @relation(fields: [floorId], references: [id])
+  unitId         String?
+  unit           Unit?         @relation(fields: [unitId], references: [id])
+  commonAreaId   String?
+  commonArea     CommonArea?   @relation(fields: [commonAreaId], references: [id])
+
+  // Location string for specific room/zone if not in Hierarchy
+  exactLocation  String?
+
+  documents      AssetDocument[]
+  history        AssetHistory[]
+  
+  workOrders     WorkOrder[]
+  maintenancePlans MaintenancePlan[]
+  contracts      Contract[]
+  
+  // Relationships (e.g. Pump -> Electrical Panel)
+  upstreamAssets AssetRelationship[] @relation("DownstreamAsset")
+  downstreamAssets AssetRelationship[] @relation("UpstreamAsset")
+
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
+}
+
+model AssetRelationship {
+  id               String   @id @default(uuid())
+  upstreamId       String
+  upstreamAsset    Asset    @relation("UpstreamAsset", fields: [upstreamId], references: [id])
+  downstreamId     String
+  downstreamAsset  Asset    @relation("DownstreamAsset", fields: [downstreamId], references: [id])
+  relationshipType String   @default("POWERED_BY") // e.g. POWERED_BY, CONTROLLED_BY, FED_BY
+  createdAt        DateTime @default(now())
+}
+
+model AssetDocument {
+  id           String   @id @default(uuid())
+  assetId      String
+  asset        Asset    @relation(fields: [assetId], references: [id])
+  name         String
+  type         String   @default("DOCUMENT") // IMAGE, MANUAL, INVOICE, WARRANTY, CERTIFICATE
+  fileUrl      String
+  uploadedById String?
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AssetHistory {
+  id           String   @id @default(uuid())
+  assetId      String
+  asset        Asset    @relation(fields: [assetId], references: [id])
+  action       String   // STATUS_CHANGE, MAINTENANCE, CALIBRATION
+  notes        String?
+  performedById String?
+  performedBy  User?    @relation(fields: [performedById], references: [id])
+  createdAt    DateTime @default(now())
+}
+
+// ---------------------------------------------------------
+// CMMS (WORK ORDERS & MAINTENANCE) - PHASE 4
+// ---------------------------------------------------------
+
+enum WorkOrderPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+  EMERGENCY
+  PLANNED
+}
+
+enum WorkOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  ASSIGNED
+  IN_PROGRESS
+  WAITING_PARTS
+  WAITING_VENDOR
+  PAUSED
+  COMPLETED
+  VERIFIED
+  CLOSED
+  CANCELLED
+}
+
+model WorkOrder {
+  id             String            @id @default(uuid())
+  title          String
+  description    String?
+  priority       WorkOrderPriority @default(MEDIUM)
+  status         WorkOrderStatus   @default(DRAFT)
+  
+  // Associations
+  assetId        String?
+  asset          Asset?            @relation(fields: [assetId], references: [id])
+  buildingId     String?
+  building       Building?         @relation(fields: [buildingId], references: [id])
+  assignedToId   String?
+  assignedTo     User?             @relation(fields: [assignedToId], references: [id])
+  vendorId       String?
+  vendor         Vendor?           @relation(fields: [vendorId], references: [id])
+  
+  // SLAs & Timings
+  slaPolicyId    String?
+  slaPolicy      SlaPolicy?        @relation(fields: [slaPolicyId], references: [id])
+  scheduledStart DateTime?
+  actualStart    DateTime?
+  actualEnd      DateTime?
+  dueDate        DateTime?
+  downtimeMins   Int?              @default(0)
+
+  // Finance & Materials
+  estimatedCost  Float?
+  actualCost     Float?
+  
+  comments       WorkOrderComment[]
+  attachments    WorkOrderAttachment[]
+  
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deletedAt      DateTime?
+}
+
+model WorkOrderComment {
+  id          String    @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  content     String
+  createdAt   DateTime  @default(now())
+}
+
+model WorkOrderAttachment {
+  id          String    @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
+  fileUrl     String
+  fileName    String
+  createdAt   DateTime  @default(now())
+}
+
+model Checklist {
+  id          String            @id @default(uuid())
+  name        String
+  description String?
+  items       ChecklistItem[]
+  plans       MaintenancePlan[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model ChecklistItem {
+  id          String    @id @default(uuid())
+  checklistId String
+  checklist   Checklist @relation(fields: [checklistId], references: [id])
+  title       String
+  type        String    @default("CHECKBOX") // CHECKBOX, TEXT, PHOTO
+  orderIndex  Int       @default(0)
+}
+
+model MaintenancePlan {
+  id             String    @id @default(uuid())
+  name           String
+  description    String?
+  assetId        String
+  asset          Asset     @relation(fields: [assetId], references: [id])
+  checklistId    String?
+  checklist      Checklist? @relation(fields: [checklistId], references: [id])
+  
+  // Scheduling
+  cronExpression String?   // For complex schedules
+  frequencyDays  Int?      // For simple schedules
+  nextRunDate    DateTime
+  
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  isActive       Boolean   @default(true)
+}
+
+model Contract {
+  id          String   @id @default(uuid())
+  title       String
+  type        String   @default("AMC") // AMC, WARRANTY, OEM, THIRD_PARTY
+  vendorId    String
+  vendor      Vendor   @relation(fields: [vendorId], references: [id])
+  startDate   DateTime
+  endDate     DateTime
+  cost        Float?
+  assets      Asset[]  // Covered assets
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+}
+
+model SlaPolicy {
+  id                 String      @id @default(uuid())
+  name               String
+  description        String?
+  responseTimeMins   Int         @default(60)
+  resolutionTimeMins Int         @default(240)
+  priorityLevel      String      @default("HIGH") // Matches WorkOrderPriority
+  workOrders         WorkOrder[]
+  
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+}

@@ -1,0 +1,61 @@
+/* DeeQasa Design Language (DQL) - Neon Dark Dashboard Edition */
+
+@theme {
+  --color-dql-bg-root: #080A10; /* Very deep blue/black */
+  --color-dql-sidebar: #0C0E15; /* Thin sidebar color */
+  --color-dql-card: #121520; /* Card background */
+  
+  --color-dql-border: #1E2235;
+  --color-dql-border-light: rgba(255, 255, 255, 0.05);
+  
+  --color-dql-text: #FFFFFF;
+  --color-dql-text-muted: #8A92A6;
+  
+  /* Neon Accents */
+  --color-dql-neon-blue: #3B82F6;
+  --color-dql-neon-blue-glow: rgba(59, 130, 246, 0.5);
+  --color-dql-neon-purple: #8B5CF6;
+  --color-dql-neon-orange: #F97316;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-dql-bg-root);
+    color: var(--color-dql-text);
+    font-family: "Inter", sans-serif;
+  }
+}
+
+@layer components {
+  .dql-card {
+    background-color: var(--color-dql-card);
+    border: 1px solid var(--color-dql-border);
+    border-radius: 1.25rem; /* 20px rounding like the image */
+    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+    position: relative;
+    overflow: hidden;
+  }
+  
+  /* Background ambient glows */
+  .bg-glow-blue {
+    position: absolute;
+    top: -10%;
+    left: -10%;
+    width: 60%;
+    height: 60%;
+    background: radial-gradient(circle, rgba(29,78,216,0.15) 0%, rgba(0,0,0,0) 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .bg-glow-orange {
+    position: absolute;
+    top: 20%;
+    right: -20%;
+    width: 70%;
+    height: 70%;
+    background: radial-gradient(circle, rgba(234,88,12,0.1) 0%, rgba(0,0,0,0) 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+}
